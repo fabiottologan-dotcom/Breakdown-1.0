@@ -693,13 +693,27 @@ function draw() {
   }
 }
 
-function update() {
+let lastTimestamp = null;
+
+function update(timestamp) {
   if (paused || !running) return;
+
+  // calcola il tempo reale trascorso dall'ultimo fotogramma
+  if (lastTimestamp === null) lastTimestamp = timestamp;
+  let dt = timestamp - lastTimestamp;
+  lastTimestamp = timestamp;
+  if (dt <= 0 || isNaN(dt)) dt = 16.67;
+  if (dt > 50) dt = 50; // evita salti enormi dopo pause o cambio scheda
+  const factor = dt / 16.67; // normalizza il movimento rispetto a 60 fotogrammi al secondo
+
+  // movimento racchetta da tastiera
+  if (keys['ArrowLeft']) paddle.x = Math.max(0, paddle.x - paddle.speed * factor);
+  if (keys['ArrowRight']) paddle.x = Math.min(W - paddle.w, paddle.x + paddle.speed * factor);
 
   // aggiorna power-up che cadono
   for (let i = powerUps.length - 1; i >= 0; i--) {
     const p = powerUps[i];
-    p.y += p.dy;
+    p.y += p.dy * factor;
     if (
       p.y + p.h >= paddle.y &&
       p.y <= paddle.y + paddle.h &&
@@ -718,8 +732,8 @@ function update() {
   // aggiorna ogni pallina
   for (let i = balls.length - 1; i >= 0; i--) {
     const ball = balls[i];
-    ball.x += ball.dx;
-    ball.y += ball.dy;
+    ball.x += ball.dx * factor;
+    ball.y += ball.dy * factor;
 
     // rimbalzo pareti laterali e soffitto
     if (ball.x - ball.r < 0) { ball.x = ball.r; ball.dx *= -1; }
@@ -780,8 +794,9 @@ function update() {
       const speed = Math.hypot(ball.dx, ball.dy);
       const maxSpeed = baseSpeed * 1.4;
       if (speed < maxSpeed) {
-        ball.dx *= 1.0002;
-        ball.dy *= 1.0002;
+        const growth = 1 + 0.0002 * factor;
+        ball.dx *= growth;
+        ball.dy *= growth;
       }
     }
   }
@@ -872,6 +887,7 @@ function beginNextLevel() {
   pauseBtn.textContent = '⏸';
   overlay.style.display = 'none';
   running = true;
+  lastTimestamp = null;
   animFrame = requestAnimationFrame(update);
 }
 
@@ -882,6 +898,7 @@ function startGame() {
   overlay.style.display = 'none';
   running = true;
   pendingAction = 'start';
+  lastTimestamp = null;
   animFrame = requestAnimationFrame(update);
 }
 
@@ -901,6 +918,7 @@ function togglePause() {
     cancelAnimationFrame(animFrame);
   } else {
     pauseBtn.textContent = '⏸';
+    lastTimestamp = null;
     animFrame = requestAnimationFrame(update);
   }
 }
@@ -940,15 +958,6 @@ document.addEventListener('keydown', (e) => {
   if (e.key === ' ' || e.key === 'p' || e.key === 'P') togglePause();
 });
 document.addEventListener('keyup', (e) => { keys[e.key] = false; });
-
-function keyboardLoop() {
-  if (running && !paused) {
-    if (keys['ArrowLeft']) paddle.x = Math.max(0, paddle.x - paddle.speed);
-    if (keys['ArrowRight']) paddle.x = Math.min(W - paddle.w, paddle.x + paddle.speed);
-  }
-  requestAnimationFrame(keyboardLoop);
-}
-keyboardLoop();
 
 // ---- stato iniziale ----
 resetGame();
